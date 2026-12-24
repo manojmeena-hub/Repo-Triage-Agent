@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Repo Triage Agent</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a2e;
+      --surface-2: #18223d;
+      --border: #263354;
+      --text: #e6ecf8;
+      --muted: #93a3c7;
+      --accent: #5b8cff;
+      --accent-hover: #4677f5;
+      --low-bg: rgba(16, 185, 129, 0.14);
+      --low-text: #34d399;
+      --med-bg: rgba(245, 158, 11, 0.14);
+      --med-text: #fbbf24;
+      --high-bg: rgba(239, 68, 68, 0.15);
+      --high-text: #f87171;
+      --crit-bg: rgba(220, 38, 38, 0.24);
+      --crit-text: #fca5a5;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #162040 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .status-dot.ok { background: var(--low-text); }
+    .status-dot.err { background: var(--high-text); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="url"], textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    textarea {
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      min-height: 135px;
+      resize: vertical;
+    }
+
+    input[type="url"]:focus, textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0 16px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: #3e5285;
+      background: #202d4f;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      padding: 11px 20px;
+      font-size: 0.95rem;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 0.8rem;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .hint {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .alert {
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+      border: 1px solid;
+    }
+    .alert-error {
+      background: var(--high-bg);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+    .alert-warn {
+      background: var(--med-bg);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+
+    .hidden { display: none !important; }
+
+    .results-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .risk-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .risk-Low { background: var(--low-bg); color: var(--low-text); border: 1px solid rgba(52, 211, 153, 0.35); }
+    .risk-Medium { background: var(--med-bg); color: var(--med-text); border: 1px solid rgba(251, 191, 36, 0.35); }
+    .risk-High { background: var(--high-bg); color: var(--high-text); border: 1px solid rgba(248, 113, 113, 0.35); }
+
+    .repo-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+    .repo-meta span, .repo-meta a {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .repo-meta a:hover { border-color: var(--accent); }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .summary-text {
+      margin: 0;
+      white-space: pre-line;
+      color: #dbe4f7;
+      font-size: 0.95rem;
+    }
+
+    .issues-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .issue-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .issue-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .pill {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .sev-Low { background: var(--low-bg); color: var(--low-text); }
+    .sev-Medium { background: var(--med-bg); color: var(--med-text); }
+    .sev-High { background: var(--high-bg); color: var(--high-text); }
+    .sev-Critical { background: var(--crit-bg); color: var(--crit-text); }
+
+    .cat-pill {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      text-transform: none;
+      font-weight: 600;
+    }
+
+    .file-tag {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: #93c5fd;
+      margin-left: auto;
+    }
+
+    .issue-card p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: #cfd9ee;
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .section-head h2 { margin: 0; }
+
+    pre {
+      margin: 0;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: #c7d7fe;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 8px;
+    }
+
+    .checklist li label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 0;
+      font-weight: 400;
+      color: var(--text);
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+
+    .checklist input[type="checkbox"] {
+      margin-top: 4px;
+      accent-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Repo Triage Agent</h1>
+        <p>Instant risk score, security &amp; setup triage, copyable patch, and verification checklist.</p>
+      </div>
+      <div class="status-pill" id="healthPill">
+        <span class="status-dot" id="healthDot"></span>
+        <span id="healthText">Checking backend...</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <label for="repoUrl">Public GitHub Repository URL</label>
+      <input
+        id="repoUrl"
+        type="url"
+        placeholder="https://github.com/owner/repo"
+        autocomplete="off"
+      />
+
+      <div class="presets">
+        <button type="button" class="btn btn-sm" id="presetRepoBtn">Load Sample Public Repo</button>
+        <button type="button" class="btn btn-sm" id="presetDiffBtn">Load Sample Risky Diff</button>
+        <button type="button" class="btn btn-sm" id="clearBtn">Clear</button>
+      </div>
+
+      <label for="diffInput">Or Paste Git Diff / Code Snippet</label>
+      <textarea
+        id="diffInput"
+        placeholder="Paste a git diff, .env snippet, or code block to triage..."
+      ></textarea>
+
+      <div class="actions-row">
+        <span class="hint">Secret-like patterns (.env, API keys, tokens) are automatically redacted.</span>
+        <button type="button" class="btn btn-primary" id="triageBtn">
+          <span id="triageSpinner" class="spinner hidden"></span>
+          <span id="triageBtnText">Triage Repo</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="alert alert-error hidden" role="alert"></div>
+    <div id="secretBanner" class="alert alert-warn hidden" role="status"></div>
+
+    <section id="resultsSection" class="hidden">
+      <div class="card">
+        <div class="results-header">
+          <div id="riskBadge" class="risk-badge risk-Medium">Medium Risk · 50/100</div>
+          <button type="button" class="btn btn-sm" id="downloadBtn">Download Markdown Report</button>
+        </div>
+        <div id="repoMeta" class="repo-meta hidden"></div>
+      </div>
+
+      <div class="card">
+        <h2>Executive Summary</h2>
+        <p id="execSummary" class="summary-text"></p>
+      </div>
+
+      <div class="card">
+        <h2>Top Issues</h2>
+        <div id="issuesList" class="issues-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>Suggested Patch / Fix</h2>
+          <button type="button" class="btn btn-sm" id="copyPatchBtn">Copy Patch</button>
+        </div>
+        <pre><code id="patchCode"></code></pre>
+      </div>
+
+      <div class="card">
+        <h2>Next Checks</h2>
+        <ul id="checksList" class="checklist"></ul>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const API_BASE = (params.get("api") || "http://127.0.0.1:8001").replace(/\/+$/, "");
+
+    const el = (id) => document.getElementById(id);
+    const repoUrlInput = el("repoUrl");
+    const diffInput = el("diffInput");
+    const triageBtn = el("triageBtn");
+    const triageSpinner = el("triageSpinner");
+    const triageBtnText = el("triageBtnText");
+    const errorBanner = el("errorBanner");
+    const secretBanner = el("secretBanner");
+    const resultsSection = el("resultsSection");
+
+    let lastResponse = null;
+
+    async function checkHealth() {
+      const dot = el("healthDot");
+      const text = el("healthText");
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        dot.className = "status-dot ok";
+        const provider = data.llm_provider === "unconfigured"
+          ? "LLM key missing"
+          : `LLM: ${data.llm_provider}`;
+        text.textContent = `Backend OK · ${provider}`;
+      } catch {
+        dot.className = "status-dot err";
+        text.textContent = `Backend offline (${API_BASE})`;
+      }
+    }
+
+    function setLoading(loading) {
+      triageBtn.disabled = loading;
+      triageSpinner.classList.toggle("hidden", !loading);
+      triageBtnText.textContent = loading ? "Triaging..." : "Triage Repo";
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.remove("hidden");
+    }
+
+    function clearMessages() {
+      errorBanner.classList.add("hidden");
+      secretBanner.classList.add("hidden");
+    }
+
+    function renderResults(data) {
+      lastResponse = data;
+      const t = data.triage;
+
+      if (data.secrets_redacted && data.redacted_secrets.length > 0) {
+        secretBanner.textContent =
+          `Secret-like patterns detected and redacted before display: ${data.redacted_secrets.join(", ")}.`;
+        secretBanner.classList.remove("hidden");
+      }
+
+      const riskBadge = el("riskBadge");
+      riskBadge.className = `risk-badge risk-${t.risk_level}`;
+      riskBadge.textContent = `${t.risk_level} Risk · ${t.risk_score}/100`;
+
+      const repoMeta = el("repoMeta");
+      repoMeta.innerHTML = "";
+      if (data.repo_metadata) {
+        const m = data.repo_metadata;
+        const link = document.createElement("a");
+        link.href = m.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = `${m.owner}/${m.repo}`;
+        repoMeta.appendChild(link);
+
+        const items = [
+          m.language ? `Lang: ${m.language}` : null,
+          `Branch: ${m.default_branch}`,
+          `Stars: ${m.stars}`,
+          `Files: ${m.file_count}`,
+          `Recent commits: ${m.recent_commits_count}`,
+        ].filter(Boolean);
+
+        for (const label of items) {
+          const span = document.createElement("span");
+          span.textContent = label;
+          repoMeta.appendChild(span);
+        }
+        repoMeta.classList.remove("hidden");
+      } else {
+        repoMeta.classList.add("hidden");
+      }
+
+      el("execSummary").textContent = t.executive_summary;
+
+      const issuesList = el("issuesList");
+      issuesList.innerHTML = "";
+      for (const issue of t.top_issues) {
+        const card = document.createElement("div");
+        card.className = "issue-card";
+
+        const top = document.createElement("div");
+        top.className = "issue-top";
+
+        const sev = document.createElement("span");
+        sev.className = `pill sev-${issue.severity}`;
+        sev.textContent = issue.severity;
+
+        const cat = document.createElement("span");
+        cat.className = "pill cat-pill";
+        cat.textContent = issue.category;
+
+        const fileTag = document.createElement("span");
+        fileTag.className = "file-tag";
+        fileTag.textContent = issue.file_or_area;
+
+        top.append(sev, cat, fileTag);
+
+        const desc = document.createElement("p");
+        desc.textContent = issue.explanation;
+
+        card.append(top, desc);
+        issuesList.appendChild(card);
+      }
+
+      el("patchCode").textContent = t.suggested_patch;
+
+      const checksList = el("checksList");
+      checksList.innerHTML = "";
+      for (const check of t.next_checks) {
+        const li = document.createElement("li");
+        const lbl = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        const span = document.createElement("span");
+        span.textContent = check;
+        lbl.append(cb, span);
+        li.appendChild(lbl);
+        checksList.appendChild(li);
+      }
+
+      resultsSection.classList.remove("hidden");
+    }
+
+    async function runTriage() {
+      clearMessages();
+      const repo_url = repoUrlInput.value.trim();
+      const diff_or_snippet = diffInput.value.trim();
+
+      if (!repo_url && !diff_or_snippet) {
+        showError("Please enter a public GitHub repository URL or paste a git diff / code snippet.");
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const res = await fetch(`${API_BASE}/api/triage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repo_url: repo_url || null,
+            diff_or_snippet: diff_or_snippet || null,
+          }),
+        });
+
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(payload.detail || `Request failed with status ${res.status}`);
+        }
+        renderResults(payload);
+      } catch (err) {
+        showError(err.message || "Unexpected error while triaging.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function buildMarkdownReport(data) {
+      const t = data.triage;
+      const lines = [
+        "# Repo Triage Report",
+        "",
+        `- **Risk Score:** ${t.risk_score}/100 (${t.risk_level})`,
+        `- **Source Type:** ${data.source_type}`,
+      ];
+      if (data.repo_metadata) {
+        const m = data.repo_metadata;
+        lines.push(`- **Repository:** [${m.owner}/${m.repo}](${m.url})`);
+        lines.push(`- **Language / Branch:** ${m.language || "N/A"} / ${m.default_branch}`);
+      }
+      if (data.secrets_redacted) {
+        lines.push(`- **Secrets Redacted:** ${data.redacted_secrets.join(", ")}`);
+      }
+      lines.push(
+        "",
+        "## Executive Summary",
+        "",
+        t.executive_summary,
+        "",
+        "## Top Issues",
+        ""
+      );
+      for (const issue of t.top_issues) {
+        lines.push(
+          `### [${issue.severity}] ${issue.category} — \`${issue.file_or_area}\``,
+          "",
+          issue.explanation,
+          ""
+        );
+      }
+      lines.push(
+        "## Suggested Patch / Fix",
+        "",
+        "```diff",
+        t.suggested_patch,
+        "```",
+        "",
+        "## Next Checks",
+        ""
+      );
+      for (const check of t.next_checks) {
+        lines.push(`- [ ] ${check}`);
+      }
+      lines.push("");
+      return lines.join("\n");
+    }
+
+    el("presetRepoBtn").addEventListener("click", () => {
+      repoUrlInput.value = "https://github.com/pallets/flask";
+      diffInput.value = "";
+      clearMessages();
+    });
+
+    el("presetDiffBtn").addEventListener("click", () => {
+      repoUrlInput.value = "";
+      diffInput.value = [
+        "diff --git a/app/config.py b/app/config.py",
+        "index 1122334..5566778 100644",
+        "--- a/app/config.py",
+        "+++ b/app/config.py",
+        "@@ -1,4 +1,6 @@",
+        " import os",
+        "+# Quick hotfix for demo",
+        "+OPENAI_API_KEY = \"sk-proj-demo1234567890abcdefghijklmnop\"",
+        "+DEBUG = True",
+        " DB_URL = os.getenv(\"DATABASE_URL\", \"sqlite:///local.db\")",
+      ].join("\n");
+      clearMessages();
+    });
+
+    el("clearBtn").addEventListener("click", () => {
+      repoUrlInput.value = "";
+      diffInput.value = "";
+      resultsSection.classList.add("hidden");
+      clearMessages();
+      lastResponse = null;
+    });
+
+    triageBtn.addEventListener("click", runTriage);
+
+    el("copyPatchBtn").addEventListener("click", async () => {
+      if (!lastResponse) return;
+      const btn = el("copyPatchBtn");
+      try {
+        await navigator.clipboard.writeText(lastResponse.triage.suggested_patch);
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy Patch"; }, 1800);
+      } catch {
+        btn.textContent = "Copy failed";
+        setTimeout(() => { btn.textContent = "Copy Patch"; }, 1800);
+      }
+    });
+
+    el("downloadBtn").addEventListener("click", () => {
+      if (!lastResponse) return;
+      const md = buildMarkdownReport(lastResponse);
+      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const slug = lastResponse.repo_metadata
+        ? `${lastResponse.repo_metadata.owner}-${lastResponse.repo_metadata.repo}`
+        : "diff-snippet";
+      a.href = url;
+      a.download = `triage-report-${slug}.md`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>
